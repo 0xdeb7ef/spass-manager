@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/csv"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -15,36 +16,31 @@ import (
 // corresponding entries for passwords, cards, addresses, and notes,
 // based on the module flags present in the file.
 func (spass *SPASS) Deserialize(data []byte) error {
-	line := 0
 	scanner := bufio.NewScanner(bytes.NewReader(data))
+	if !scanner.Scan() {
+		return errors.New("missing or unreadable file version")
+	}
+	version, err := strconv.ParseUint(scanner.Text(), 10, 0)
+	if err != nil {
+		return errors.New("invalid file version")
+	}
+	if !scanner.Scan() {
+		return errors.New("missing or unreadable module flags")
+	}
 
 	var modules [4]bool
-
-	for scanner.Scan() {
-		line++
-
-		if line == 1 {
-			version, err := strconv.ParseUint(scanner.Text(), 10, 0)
-			if err != nil {
-				return errors.New("invalid file version")
-			}
-			spass.Version = uint(version)
-		}
-
-		if line == 2 {
-			mods := strings.Split(scanner.Text(), ";")
-
-			for i, m := range mods {
-				if m == "true" {
-					modules[i] = true
-				} else {
-					modules[i] = false
-				}
-			}
-		}
+	flags := strings.Split(scanner.Text(), ";")
+	for i := range modules {
+		modules[i] = i < len(flags) && flags[i] == "true"
 	}
 
 	s := strings.Split(string(data), "next_table")
+	for i, enabled := range modules {
+		if enabled && i+1 >= len(s) {
+			return fmt.Errorf("missing table for SPASS module %d", i+1)
+		}
+	}
+	spass.Version = uint(version)
 
 	// Passwords
 	if modules[0] {
