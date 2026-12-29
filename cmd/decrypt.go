@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"encoding/csv"
 	"log"
+	"net/url"
 	"os"
+	"strings"
 
 	"github.com/0xdeb7ef/spass-manager/pkg/spass"
 	"github.com/spf13/cobra"
@@ -149,7 +151,7 @@ func formatChrome(input, output, password string) error {
 
 	for _, p := range spass.Passwords {
 		csv.Write([]string{
-			p.Origin_URL,
+			chromeItemName(p),
 			p.Origin_URL,
 			p.Username_Value,
 			p.Password_Value,
@@ -165,4 +167,18 @@ func formatChrome(input, output, password string) error {
 	}
 
 	return nil
+}
+
+func chromeItemName(p spass.Password) string {
+	for _, value := range []string{p.Title, p.App_Name, p.Origin_URL} {
+		name := strings.TrimSpace(value)
+		if name == "" || strings.EqualFold(name, "null") {
+			continue
+		}
+		if u, err := url.Parse(name); err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Hostname() != "" {
+			return u.Hostname()
+		}
+		return name
+	}
+	return ""
 }
